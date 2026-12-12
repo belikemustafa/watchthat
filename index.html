@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content" />
   <!-- Strict referrer policy required for reliable YouTube trailer embeds (prevents Error 153) -->
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Would Watch That — Curated Cinema, TV & Reality Discovery</title>
@@ -62,6 +62,9 @@
       --radius-panel: 18px;
       --radius-pill: 9999px;
       --radius-input: 12px;
+
+      /* Stable Viewport Height Unit (locked on width changes only to prevent mobile keyboard jump) */
+      --stable-vh: 1vh;
     }
 
     /* Theme 2: Pure Obsidian Black (True OLED #000000 / #0B0B0E) */
@@ -118,19 +121,36 @@
     /* ==========================================================================
        IMMERSIVE SCREENING-ROOM ATMOSPHERE (SPOTLIGHT, VIGNETTE & FILM GRAIN)
        ========================================================================== */
+    html, body {
+      overscroll-behavior-y: none;
+      overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    html.modal-open, body.modal-open {
+      overflow: hidden;
+    }
+
     body {
       background-color: var(--bg-primary);
       color: var(--text-primary);
       font-family: var(--font-sans);
       transition: background-color 0.28s ease, color 0.28s ease;
-      overflow-x: hidden;
       position: relative;
+      min-height: 100vh;
+      min-height: 100svh;
+      min-height: calc(var(--stable-vh, 1vh) * 100);
     }
 
     /* Ambient Theater Spotlight Layer */
     #ambientSpotlight {
       position: fixed;
-      inset: 0;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 100vh;
+      height: 100svh;
+      height: calc(var(--stable-vh, 1vh) * 100);
       pointer-events: none;
       z-index: 0;
       background:
@@ -143,7 +163,12 @@
     /* Subtle Screening-Room Vignette + Film Grain Overlay */
     #cinemaAtmosphereOverlay {
       position: fixed;
-      inset: 0;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 100vh;
+      height: 100svh;
+      height: calc(var(--stable-vh, 1vh) * 100);
       pointer-events: none;
       z-index: 1;
       box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.42);
@@ -222,6 +247,9 @@
       justify-content: center;
       gap: 0.4rem;
       line-height: 1.25;
+      max-width: 100%;
+      white-space: normal;
+      text-align: center;
       transition: all 0.16s ease;
       cursor: pointer;
       user-select: none;
@@ -247,7 +275,7 @@
       border-radius: 12px;
       padding: 3px;
       gap: 3px;
-      shrink: 0;
+      flex-shrink: 0;
     }
     .logic-toggle button {
       min-height: 44px;
@@ -392,6 +420,161 @@
       background-color: var(--bg-pill);
       animation: pulseShimmer 1.5s infinite ease-in-out;
     }
+
+    /* ==========================================================================
+       MOBILE RESPONSIVENESS, TOUCH ERGONOMICS & KEYBOARD STABILITY
+       ========================================================================== */
+    button,
+    a,
+    input,
+    select,
+    textarea,
+    label,
+    [role="button"],
+    .cinema-card,
+    .filter-pill {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    header {
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+    }
+
+    footer {
+      padding-bottom: max(2rem, calc(1.5rem + env(safe-area-inset-bottom, 0px)));
+    }
+
+    #detailModal,
+    #settingsModal {
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+      padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+      padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+    }
+
+    #watchlistDrawerOverlay {
+      overscroll-behavior: contain;
+    }
+
+    #watchlistDrawerOverlay > aside {
+      height: 100%;
+      max-height: 100%;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    #watchlistItemsContainer,
+    #castAutocompleteDropdown,
+    #directorAutocompleteDropdown,
+    #studioAutocompleteDropdown {
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    #toastBanner {
+      bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+      max-width: calc(100vw - 2rem);
+      text-align: center;
+    }
+
+    /* Prevent iOS Safari focus-zoom & improve touch targets on mobile */
+    @media (max-width: 768px), (pointer: coarse) {
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      textarea,
+      select {
+        font-size: 16px !important;
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        width: 24px;
+        height: 24px;
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 24px;
+        height: 24px;
+      }
+
+      #modeAiSearchBtn,
+      #modeTitleSearchBtn {
+        min-height: 40px;
+      }
+
+      #aiQuickPromptsRow button {
+        min-height: 38px;
+        padding: 0.4rem 0.75rem;
+      }
+
+      #watchlistFilterTabs .filter-pill {
+        min-height: 40px;
+        padding: 0.35rem 0.85rem;
+      }
+    }
+
+    /* Disable sticky hover overlays & hover transforms on touchscreens */
+    @media (hover: none), (pointer: coarse) {
+      .cinema-card:hover {
+        transform: none;
+      }
+      .cinema-card:hover img {
+        transform: none;
+      }
+      .cinema-card .card-hover-overlay {
+        display: none;
+      }
+      .cinema-card:hover .card-bottom-meta {
+        opacity: 1 !important;
+      }
+    }
+
+    /* Fine-tuned layout ergonomics for 360px-480px phones */
+    @media (max-width: 480px) {
+      header .font-brand {
+        font-size: 1.05rem;
+      }
+      header p.uppercase {
+        letter-spacing: 0.1em;
+      }
+
+      #heroSearchInput {
+        padding-left: 2.65rem;
+        padding-right: 2.75rem;
+      }
+      #heroSearchSubmitBtn {
+        padding-left: 0.9rem;
+        padding-right: 0.9rem;
+      }
+
+      .filter-dropbox > button[data-toggle-dropbox] {
+        padding-left: 0.9rem;
+        padding-right: 0.9rem;
+        gap: 0.5rem;
+      }
+      .filter-dropbox > button[data-toggle-dropbox] [id^="summaryBox"] {
+        max-width: 88px;
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+      }
+      .filter-dropbox > [id^="bodyBox"] {
+        padding-left: 0.9rem;
+        padding-right: 0.9rem;
+        padding-bottom: 1rem;
+      }
+
+      .logic-toggle button {
+        padding: 0 12px;
+        font-size: 0.8rem;
+      }
+
+      .filter-pill {
+        font-size: 14px;
+        padding: 0.5rem 0.8rem;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col theme-slate layout-studio">
@@ -408,7 +591,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
 
         <!-- Brand Identity: Bespoke Art Deco W·W·T Crest + Title -->
-        <a href="#top" id="brandResetBtn" class="flex items-center gap-3 group focus:outline-none shrink-0" title="Would Watch That — Reset to Default Discovery">
+        <a href="#top" id="brandResetBtn" class="flex items-center gap-2.5 sm:gap-3 group focus:outline-none min-w-0" title="Would Watch That — Reset to Default Discovery">
           <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105" style="background: linear-gradient(145deg, var(--bg-card), var(--bg-secondary)); border: 1.5px solid var(--accent); box-shadow: 0 4px 18px var(--accent-soft);">
             <svg viewBox="0 0 64 64" class="w-9 h-9" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="W·W·T Art Deco Cinema Crest">
               <!-- Outer Marquee & Reel Frame -->
@@ -427,23 +610,23 @@
               <text x="32" y="36.5" text-anchor="middle" fill="var(--accent)" font-family="Cinzel, Georgia, serif" font-weight="800" font-size="13.2" letter-spacing="1.2">W·W·T</text>
             </svg>
           </div>
-          <div>
-            <h1 class="font-brand text-lg sm:text-2xl font-bold tracking-wider leading-tight" style="color: var(--text-primary);">
+          <div class="min-w-0">
+            <h1 class="font-brand text-lg sm:text-2xl font-bold tracking-wider leading-tight truncate" style="color: var(--text-primary);">
               Would Watch That
             </h1>
-            <p class="text-[10px] sm:text-[11px] tracking-[0.18em] uppercase font-semibold" style="color: var(--accent);">
+            <p class="text-[10px] sm:text-[11px] tracking-[0.18em] uppercase font-semibold truncate" style="color: var(--accent);">
               Screening Room &amp; Discovery Studio
             </p>
           </div>
         </a>
 
         <!-- Compact Action Controls: Sleek Surprise Me, Watchlist & Settings -->
-        <div class="flex items-center gap-2 sm:gap-2.5">
+        <div class="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
           <!-- Compact, Sleek "Surprise Me" Button -->
           <button
             type="button"
             id="surpriseMeBtn"
-            class="btn-accent px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 shrink-0"
+            class="btn-accent min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 flex-1 sm:flex-none"
             title="Pick a random acclaimed title matching your filters"
           >
             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -456,7 +639,7 @@
           <button
             type="button"
             id="openWatchlistBtn"
-            class="px-3 py-1.5 text-xs font-semibold border flex items-center gap-2 transition hover:opacity-90 shrink-0"
+            class="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold border flex items-center justify-center gap-2 transition hover:opacity-90 shrink-0"
             style="background-color: var(--bg-card); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-primary);"
             title="Open your saved Watchlist"
           >
@@ -471,7 +654,7 @@
           <button
             type="button"
             id="openSettingsBtn"
-            class="px-3 py-1.5 text-xs font-semibold border flex items-center gap-1.5 transition hover:opacity-90 shrink-0"
+            class="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold border flex items-center justify-center gap-1.5 transition hover:opacity-90 shrink-0"
             style="background-color: var(--bg-card); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-primary);"
             title="Customize Themes, 12 Accent Colours, Page Styles, Fonts & API Key"
           >
@@ -518,8 +701,8 @@
       </div>
 
       <form id="heroSearchForm" class="relative flex items-center gap-2">
-        <div class="relative flex-1 flex items-center">
-          <span class="absolute left-4 pointer-events-none" style="color: var(--accent);">
+        <div class="relative flex-1 min-w-0 flex items-center">
+          <span class="absolute left-3.5 sm:left-4 pointer-events-none" style="color: var(--accent);">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <circle cx="11" cy="11" r="8"></circle>
               <path stroke-linecap="round" d="M21 21l-4.35-4.35"></path>
@@ -529,13 +712,14 @@
             id="heroSearchInput"
             type="text"
             autocomplete="off"
+            enterkeyhint="search"
             placeholder="Ask Google AI anything — e.g. 'Oscar Best Picture winners since 2018' or 'Shows like Dark & Severance'..."
-            class="input-surface w-full h-14 pl-12 pr-11 text-sm sm:text-base font-medium shadow-lg"
+            class="input-surface w-full min-w-0 h-14 pl-12 pr-11 text-sm sm:text-base font-medium shadow-lg"
           />
           <button
             type="button"
             id="clearHeroSearchBtn"
-            class="hidden absolute right-3 w-8 h-8 rounded-full flex items-center justify-center transition hover:opacity-80"
+            class="hidden absolute right-2.5 sm:right-3 w-9 h-9 rounded-full flex items-center justify-center transition hover:opacity-80"
             style="background-color: var(--bg-pill); color: var(--text-primary);"
             title="Clear search"
           >
@@ -593,11 +777,11 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               id="expandCollapseAllBtn"
-              class="min-h-[44px] px-4 py-2 text-sm font-semibold rounded-xl border transition hover:opacity-90"
+              class="min-h-[44px] px-4 py-2 text-sm font-semibold rounded-xl border transition hover:opacity-90 flex-1 sm:flex-none"
               style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-primary);"
             >
               Expand All ▾
@@ -605,7 +789,7 @@
             <button
               type="button"
               id="resetAllFiltersBtn"
-              class="min-h-[44px] px-4 py-2 text-sm font-semibold rounded-xl border transition hover:opacity-90"
+              class="min-h-[44px] px-4 py-2 text-sm font-semibold rounded-xl border transition hover:opacity-90 flex-1 sm:flex-none"
               style="background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);"
             >
               Reset All Filters
@@ -970,19 +1154,21 @@
                   <input
                     id="yearFromInput"
                     type="number"
+                    inputmode="numeric"
                     min="1888"
                     max="2030"
                     placeholder="From Year"
-                    class="input-surface w-full min-h-[48px] text-[15px] px-4 rounded-xl text-center font-medium"
+                    class="input-surface w-full min-w-0 min-h-[48px] text-[15px] px-3 sm:px-4 rounded-xl text-center font-medium"
                   />
-                  <span class="text-sm font-bold" style="color: var(--text-muted);">to</span>
+                  <span class="text-sm font-bold shrink-0" style="color: var(--text-muted);">to</span>
                   <input
                     id="yearToInput"
                     type="number"
+                    inputmode="numeric"
                     min="1888"
                     max="2030"
                     placeholder="To Year"
-                    class="input-surface w-full min-h-[48px] text-[15px] px-4 rounded-xl text-center font-medium"
+                    class="input-surface w-full min-w-0 min-h-[48px] text-[15px] px-3 sm:px-4 rounded-xl text-center font-medium"
                   />
                 </div>
               </div>
@@ -1065,19 +1251,21 @@
                   <input
                     id="runtimeMinInput"
                     type="number"
+                    inputmode="numeric"
                     min="1"
                     max="600"
                     placeholder="Min mins"
-                    class="input-surface w-full min-h-[48px] text-[15px] px-4 rounded-xl text-center font-medium"
+                    class="input-surface w-full min-w-0 min-h-[48px] text-[15px] px-3 sm:px-4 rounded-xl text-center font-medium"
                   />
-                  <span class="text-sm font-bold" style="color: var(--text-muted);">–</span>
+                  <span class="text-sm font-bold shrink-0" style="color: var(--text-muted);">–</span>
                   <input
                     id="runtimeMaxInput"
                     type="number"
+                    inputmode="numeric"
                     min="1"
                     max="600"
                     placeholder="Max mins"
-                    class="input-surface w-full min-h-[48px] text-[15px] px-4 rounded-xl text-center font-medium"
+                    class="input-surface w-full min-w-0 min-h-[48px] text-[15px] px-3 sm:px-4 rounded-xl text-center font-medium"
                   />
                 </div>
               </div>
@@ -1123,9 +1311,9 @@
             </p>
           </div>
 
-          <div class="flex items-center gap-2.5 shrink-0">
+          <div class="flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
             <label for="sortBySelect" class="text-sm font-semibold hidden sm:inline" style="color: var(--text-secondary);">Sort:</label>
-            <select id="sortBySelect" class="input-surface min-h-[48px] text-[15px] px-4 rounded-xl font-semibold">
+            <select id="sortBySelect" class="input-surface w-full sm:w-auto min-h-[48px] text-[15px] px-4 rounded-xl font-semibold">
               <option value="popularity.desc">🔥 Popularity</option>
               <option value="vote_average.desc">⭐ Highest Rated</option>
               <option value="release_date.desc">🆕 Newest Releases</option>
@@ -1154,7 +1342,7 @@
                 <p id="aiInsightText" class="text-xs sm:text-sm leading-relaxed" style="color: var(--text-primary);"></p>
               </div>
             </div>
-            <button type="button" id="dismissAiBannerBtn" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border shrink-0" style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-muted);" title="Hide AI summary">
+            <button type="button" id="dismissAiBannerBtn" class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold border shrink-0" style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-muted);" title="Hide AI summary">
               ✕
             </button>
           </div>
@@ -1236,7 +1424,7 @@
             Personalize your theme, 12 accent colours, page layout, typography, atmosphere &amp; database key
           </p>
         </div>
-        <button type="button" id="closeSettingsModalBtn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-primary);">
+        <button type="button" id="closeSettingsModalBtn" class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center font-bold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-primary);">
           ✕
         </button>
       </div>
@@ -1307,12 +1495,12 @@
             type="password"
             autocomplete="off"
             placeholder="Paste custom TMDB v3 API key..."
-            class="input-surface flex-1 px-3.5 py-2 text-xs"
+            class="input-surface flex-1 min-h-[44px] px-3.5 py-2 text-xs"
           />
-          <button type="button" id="saveApiKeyBtn" class="btn-accent px-4 py-2 text-xs">
+          <button type="button" id="saveApiKeyBtn" class="btn-accent min-h-[44px] px-4 py-2 text-xs">
             Save Override
           </button>
-          <button type="button" id="revertApiKeyBtn" class="px-3.5 py-2 text-xs font-semibold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-secondary);">
+          <button type="button" id="revertApiKeyBtn" class="min-h-[44px] px-3.5 py-2 text-xs font-semibold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-secondary);">
             Clear Override &amp; Restore Default
           </button>
         </div>
@@ -1337,12 +1525,12 @@
             type="password"
             autocomplete="off"
             placeholder="Optional: Paste Google AI Studio API key (AIza...)..."
-            class="input-surface flex-1 px-3.5 py-2 text-xs"
+            class="input-surface flex-1 min-h-[44px] px-3.5 py-2 text-xs"
           />
-          <button type="button" id="saveGeminiKeyBtn" class="btn-accent px-4 py-2 text-xs">
+          <button type="button" id="saveGeminiKeyBtn" class="btn-accent min-h-[44px] px-4 py-2 text-xs">
             Save Gemini Key
           </button>
-          <button type="button" id="clearGeminiKeyBtn" class="px-3.5 py-2 text-xs font-semibold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-secondary);">
+          <button type="button" id="clearGeminiKeyBtn" class="min-h-[44px] px-3.5 py-2 text-xs font-semibold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-secondary);">
             Clear Key
           </button>
         </div>
@@ -1359,14 +1547,14 @@
           </span>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button type="button" id="exportDataBtn" class="px-3.5 py-2 text-xs font-semibold border transition hover:opacity-85" style="background-color: var(--bg-card); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-primary);">
+          <button type="button" id="exportDataBtn" class="min-h-[44px] px-3.5 py-2 text-xs font-semibold border transition hover:opacity-85" style="background-color: var(--bg-card); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-primary);">
             ⬇ Export JSON Backup
           </button>
-          <label class="px-3.5 py-2 text-xs font-semibold border transition hover:opacity-85 cursor-pointer" style="background-color: var(--bg-card); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-primary);">
+          <label class="min-h-[44px] inline-flex items-center px-3.5 py-2 text-xs font-semibold border transition hover:opacity-85 cursor-pointer" style="background-color: var(--bg-card); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-primary);">
             ⬆ Import JSON Backup
             <input id="importDataInput" type="file" accept=".json,application/json" class="hidden" />
           </label>
-          <button type="button" id="clearCacheBtn" class="px-3.5 py-2 text-xs font-semibold border transition hover:opacity-85" style="background-color: var(--bg-card); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-secondary);">
+          <button type="button" id="clearCacheBtn" class="min-h-[44px] px-3.5 py-2 text-xs font-semibold border transition hover:opacity-85" style="background-color: var(--bg-card); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-secondary);">
             🧹 Clear Local Cache
           </button>
         </div>
@@ -1389,7 +1577,7 @@
               0 saved titles
             </p>
           </div>
-          <button type="button" id="closeWatchlistBtn" class="w-9 h-9 rounded-full flex items-center justify-center font-bold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-primary);">
+          <button type="button" id="closeWatchlistBtn" class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center font-bold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-primary);">
             ✕
           </button>
         </div>
@@ -1407,10 +1595,10 @@
       </div>
 
       <div class="p-4 border-t flex flex-wrap gap-2" style="border-color: var(--border-subtle); background-color: var(--bg-secondary);">
-        <button type="button" id="copyWatchlistTextBtn" class="btn-accent flex-1 py-2.5 px-3 text-xs">
+        <button type="button" id="copyWatchlistTextBtn" class="btn-accent min-h-[44px] flex-1 py-2.5 px-3 text-xs">
           📋 Copy List to Clipboard
         </button>
-        <button type="button" id="clearWatchlistBtn" class="py-2.5 px-3 text-xs font-semibold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-secondary);">
+        <button type="button" id="clearWatchlistBtn" class="min-h-[44px] py-2.5 px-3 text-xs font-semibold border" style="background-color: var(--bg-pill); border-color: var(--border-strong); border-radius: var(--radius-input); color: var(--text-secondary);">
           Clear All
         </button>
       </div>
@@ -1912,7 +2100,7 @@
           if (prefs.layout === 'editorial') {
             grid.className = 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5';
           } else if (prefs.layout === 'compact') {
-            grid.className = 'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-3';
+            grid.className = 'grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-3';
           } else {
             grid.className = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5';
           }
@@ -1926,6 +2114,7 @@
 
       const HOVER_TINTS = ['#D4AF37', '#3B82F6', '#E11D48', '#10B981', '#A855F7', '#F97316', '#14B8A6'];
       function bindAmbientSpotlightHover() {
+        if (window.matchMedia && window.matchMedia('(hover: none)').matches) return;
         const grid = document.getElementById('resultsGrid');
         grid.addEventListener('mouseover', (e) => {
           if (prefs.immersiveGlow === false) return;
@@ -3374,7 +3563,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                     <button
                       type="button"
                       data-toggle-watchlist="${item.endpoint}:${item.id}"
-                      class="absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold backdrop-blur-md border transition hover:scale-110"
+                      class="absolute top-2.5 right-2.5 w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold backdrop-blur-md border transition hover:scale-110"
                       style="background-color: ${inWatchlist ? 'var(--accent)' : 'rgba(15, 23, 42, 0.8)'}; color: ${inWatchlist ? 'var(--accent-contrast)' : '#FFFFFF'}; border-color: var(--accent-border);"
                       title="${inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}"
                     >
@@ -3431,7 +3620,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                   <button
                     type="button"
                     data-toggle-watchlist="${item.endpoint}:${item.id}"
-                    class="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold backdrop-blur-md border transition hover:scale-110 shadow"
+                    class="absolute top-2 right-2 w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold backdrop-blur-md border transition hover:scale-110 shadow"
                     style="background-color: ${inWatchlist ? 'var(--accent)' : 'rgba(15, 23, 42, 0.82)'}; color: ${inWatchlist ? 'var(--accent-contrast)' : '#FFFFFF'}; border-color: var(--accent-border);"
                     title="${inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}"
                   >
@@ -3468,7 +3657,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                     </div>
                   </div>
 
-                  <div class="group-hover:opacity-0 transition-opacity duration-200 absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-bold text-white">
+                  <div class="card-bottom-meta group-hover:opacity-0 transition-opacity duration-200 absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-1 text-[11px] font-bold text-white">
                     <span class="px-1.5 py-0.5 rounded bg-black/75 border border-white/15">
                       ★ ${item.rating}
                     </span>
@@ -3491,7 +3680,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                         : ''
                     }
                   </div>
-                  <div class="flex items-center justify-between text-[11px]" style="color: var(--text-muted);">
+                  <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px]" style="color: var(--text-muted);">
                     <span>${escapeHTML(item.year)} · ${escapeHTML(item.language)}</span>
                     <span>${item.voteCount.toLocaleString()} votes</span>
                   </div>
@@ -3505,17 +3694,29 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
       /* ------------------------------------------------------------------------
          8. SCREENING ROOM DETAIL MODAL (ERROR-153-SAFE YOUTUBE, STREAM/RENT/BUY, MORE LIKE THIS)
          ------------------------------------------------------------------------ */
+      function syncModalScrollLock() {
+        const detailOpen = !document.getElementById('detailModal').classList.contains('hidden');
+        const settingsOpen = !document.getElementById('settingsModal').classList.contains('hidden');
+        const watchlistOpen = !document.getElementById('watchlistDrawerOverlay').classList.contains('hidden');
+        const anyOpen = detailOpen || settingsOpen || watchlistOpen;
+        document.documentElement.classList.toggle('modal-open', anyOpen);
+        document.body.classList.toggle('modal-open', anyOpen);
+      }
+
       function closeDetailModal() {
         const modal = document.getElementById('detailModal');
         const content = document.getElementById('detailModalContent');
         modal.classList.add('hidden');
         content.innerHTML = '';
+        syncModalScrollLock();
       }
 
       async function openDetailModal(endpoint, id, scrollToTrailer = false) {
         const modal = document.getElementById('detailModal');
         const content = document.getElementById('detailModalContent');
         modal.classList.remove('hidden');
+        modal.scrollTop = 0;
+        syncModalScrollLock();
 
         content.innerHTML = `
           <div class="p-14 text-center space-y-3">
@@ -3596,7 +3797,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
 
           content.innerHTML = `
             <div class="relative">
-              <button type="button" id="closeDetailModalBtn" class="absolute top-4 right-4 z-20 w-10 h-10 rounded-full flex items-center justify-center font-bold border shadow-lg transition hover:scale-105" style="background-color: rgba(15, 23, 42, 0.88); border-color: var(--accent); color: #FFFFFF;">
+              <button type="button" id="closeDetailModalBtn" class="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 w-11 h-11 rounded-full flex items-center justify-center font-bold border shadow-lg transition hover:scale-105" style="background-color: rgba(15, 23, 42, 0.88); border-color: var(--accent); color: #FFFFFF;">
                 ✕
               </button>
 
@@ -3604,7 +3805,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                 <img src="${backdropUrl}" alt="${escapeHTML(title)}" class="absolute inset-0 w-full h-full object-cover opacity-65" />
                 <div class="absolute inset-0 bg-gradient-to-t from-[var(--bg-card)] via-black/55 to-black/20"></div>
 
-                <div class="relative z-10 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6 w-full">
+                <div class="relative z-10 pt-14 p-4 sm:p-7 flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6 w-full">
                   <img src="${posterUrl}" alt="${escapeHTML(title)}" class="hidden sm:block w-28 md:w-32 aspect-[2/3] rounded-xl object-cover border-2 shadow-2xl shrink-0" style="border-color: var(--accent);" />
                   <div class="flex-1 min-w-0">
                     <div class="flex flex-wrap items-center gap-2 mb-2">
@@ -3629,7 +3830,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                 </div>
               </div>
 
-              <div class="p-5 sm:p-7 space-y-6">
+              <div class="p-4 sm:p-7 space-y-6">
                 <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b" style="border-color: var(--border-subtle);">
                   <button type="button" id="modalWatchlistToggleBtn" class="btn-accent px-5 py-2.5 text-xs sm:text-sm flex items-center gap-2">
                     <span>${inWatchlist ? '✓ Saved in Would Watch That List' : '+ Add to Would Watch That List'}</span>
@@ -3784,7 +3985,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                         <h3 class="text-xs font-bold uppercase tracking-widest" style="color: var(--accent);">
                           More Like This
                         </h3>
-                        <div class="flex gap-3 overflow-x-auto pb-2">
+                        <div class="flex gap-3 overflow-x-auto pb-2 overscroll-x-contain" style="-webkit-overflow-scrolling: touch;">
                           ${recommendations
                             .map((rec) => {
                               const recTitle = rec.title || rec.name || 'Untitled';
@@ -3902,7 +4103,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                 <button
                   type="button"
                   data-remove-watchlist="${item.endpoint}:${item.id}"
-                  class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold border shrink-0 hover:opacity-80"
+                  class="w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold border shrink-0 hover:opacity-80"
                   style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-secondary);"
                   title="Remove from Watchlist"
                 >
@@ -4218,6 +4419,9 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
         document.getElementById('heroSearchForm').addEventListener('submit', (e) => {
           e.preventDefault();
           state.searchQuery = heroInput.value;
+          if (document.activeElement === heroInput) {
+            heroInput.blur();
+          }
           executeDiscovery(true);
         });
 
@@ -4759,12 +4963,18 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
         document.getElementById('openSettingsBtn').addEventListener('click', () => {
           renderSettingsModalOptions();
           settingsModal.classList.remove('hidden');
+          settingsModal.scrollTop = 0;
+          syncModalScrollLock();
         });
-        document.getElementById('closeSettingsModalBtn').addEventListener('click', () => settingsModal.classList.add('hidden'));
+        document.getElementById('closeSettingsModalBtn').addEventListener('click', () => {
+          settingsModal.classList.add('hidden');
+          syncModalScrollLock();
+        });
 
         settingsModal.addEventListener('click', (e) => {
           if (e.target === settingsModal) {
             settingsModal.classList.add('hidden');
+            syncModalScrollLock();
             return;
           }
 
@@ -4902,8 +5112,12 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
         document.getElementById('openWatchlistBtn').addEventListener('click', () => {
           updateWatchlistUI();
           watchlistOverlay.classList.remove('hidden');
+          syncModalScrollLock();
         });
-        document.getElementById('closeWatchlistBtn').addEventListener('click', () => watchlistOverlay.classList.add('hidden'));
+        document.getElementById('closeWatchlistBtn').addEventListener('click', () => {
+          watchlistOverlay.classList.add('hidden');
+          syncModalScrollLock();
+        });
 
         document.getElementById('watchlistFilterTabs').addEventListener('click', (e) => {
           const btn = e.target.closest('[data-wl-filter]');
@@ -4917,6 +5131,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
         watchlistOverlay.addEventListener('click', (e) => {
           if (e.target === watchlistOverlay) {
             watchlistOverlay.classList.add('hidden');
+            syncModalScrollLock();
             return;
           }
           const remBtn = e.target.closest('[data-remove-watchlist]');
@@ -4936,7 +5151,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
           }
         });
 
-        document.getElementById('copyWatchlistTextBtn').addEventListener('click', () => {
+        document.getElementById('copyWatchlistTextBtn').addEventListener('click', async () => {
           if (watchlist.length === 0) {
             showToast('Watchlist is empty');
             return;
@@ -4944,11 +5159,25 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
           const text =
             'Would Watch That — Curated List:\n\n' +
             watchlist.map((w, i) => `${i + 1}. ${w.title} (${w.year}) [${w.formatLabel}] — ★ ${w.rating}`).join('\n');
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(text);
+              showToast('Watchlist copied to clipboard');
+              return;
+            }
+          } catch (_) {
+            // Fall through to readonly textarea copy
+          }
           const ta = document.createElement('textarea');
           ta.value = text;
+          ta.setAttribute('readonly', '');
           ta.style.position = 'fixed';
+          ta.style.top = '0';
+          ta.style.left = '-9999px';
           ta.style.opacity = '0';
+          ta.style.fontSize = '16px';
           document.body.appendChild(ta);
+          ta.focus({ preventScroll: true });
           ta.select();
           document.execCommand('copy');
           document.body.removeChild(ta);
@@ -4980,6 +5209,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
             closeDetailModal();
             settingsModal.classList.add('hidden');
             watchlistOverlay.classList.add('hidden');
+            syncModalScrollLock();
           }
         });
       }
@@ -5012,7 +5242,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                     data-person-id="${p.id}"
                     data-person-name="${escapeHTML(p.name)}"
                     data-person-photo="${p.profile_path || ''}"
-                    class="w-full px-3 py-2 flex items-center gap-2.5 text-left border-b last:border-b-0 hover:opacity-85"
+                    class="w-full min-h-[44px] px-3 py-2 flex items-center gap-2.5 text-left border-b last:border-b-0 hover:opacity-85"
                     style="border-color: var(--border-subtle);"
                   >
                     <img src="${avatar}" alt="${escapeHTML(p.name)}" class="w-8 h-8 rounded-full object-cover shrink-0" />
@@ -5088,7 +5318,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                   data-studio-name="${escapeHTML(st.name)}"
                   data-studio-company="${st.companyId || ''}"
                   data-studio-network="${st.networkId || ''}"
-                  class="w-full px-3 py-2 flex items-center justify-between text-left border-b last:border-b-0 hover:opacity-85"
+                  class="w-full min-h-[44px] px-3 py-2 flex items-center justify-between text-left border-b last:border-b-0 hover:opacity-85"
                   style="border-color: var(--border-subtle);"
                 >
                   <span class="text-xs font-bold truncate" style="color: var(--text-primary);">${escapeHTML(st.name)}</span>
@@ -5178,9 +5408,121 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
       }
 
       /* ------------------------------------------------------------------------
+         12b. DEFENSIVE MOBILE KEYBOARD STABILITY (ANDROID CHROME & IOS SAFARI)
+         ------------------------------------------------------------------------ */
+      function initMobileKeyboardStability() {
+        const isEditable = (el) => {
+          if (!el) return false;
+          const tag = el.tagName;
+          if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+          if (tag === 'INPUT') {
+            const type = (el.type || 'text').toLowerCase();
+            return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file'].includes(type);
+          }
+          return Boolean(el.isContentEditable);
+        };
+
+        let lastWidth = window.innerWidth;
+        let stableHeight = window.innerHeight;
+        const lockStableVh = (force = false) => {
+          const widthChanged = Math.abs(window.innerWidth - lastWidth) > 1;
+          if (!force && (!widthChanged || isEditable(document.activeElement))) {
+            return;
+          }
+          lastWidth = window.innerWidth;
+          stableHeight = window.innerHeight;
+          document.documentElement.style.setProperty('--stable-vh', `${stableHeight * 0.01}px`);
+        };
+
+        lockStableVh(true);
+
+        window.addEventListener('resize', () => {
+          lockStableVh(false);
+        }, { passive: true });
+
+        window.addEventListener('orientationchange', () => {
+          setTimeout(() => {
+            if (!isEditable(document.activeElement)) {
+              lockStableVh(true);
+            }
+          }, 220);
+        }, { passive: true });
+
+        let savedScrollY = window.scrollY;
+        let userScrolledDuringFocus = false;
+        let focusedInModal = false;
+        let focusedWasInSafeTop = false;
+        let blurRestoreTimer = null;
+
+        const markUserScroll = () => {
+          if (isEditable(document.activeElement)) {
+            userScrolledDuringFocus = true;
+          }
+        };
+        window.addEventListener('touchmove', markUserScroll, { passive: true });
+        window.addEventListener('wheel', markUserScroll, { passive: true });
+
+        document.addEventListener('focusin', (e) => {
+          if (!isEditable(e.target)) return;
+          if (blurRestoreTimer) {
+            clearTimeout(blurRestoreTimer);
+            blurRestoreTimer = null;
+          }
+          document.documentElement.classList.add('keyboard-open');
+          savedScrollY = window.scrollY;
+          userScrolledDuringFocus = false;
+          focusedInModal = Boolean(e.target.closest('[role="dialog"], #watchlistDrawerOverlay'));
+
+          const rect = e.target.getBoundingClientRect();
+          focusedWasInSafeTop = !focusedInModal && rect.top >= 56 && rect.bottom <= stableHeight * 0.55;
+
+          if (focusedWasInSafeTop) {
+            const targetY = savedScrollY;
+            requestAnimationFrame(() => {
+              if (!userScrolledDuringFocus && Math.abs(window.scrollY - targetY) > 4) {
+                window.scrollTo(0, targetY);
+              }
+            });
+            setTimeout(() => {
+              if (!userScrolledDuringFocus && isEditable(document.activeElement) && Math.abs(window.scrollY - targetY) > 4) {
+                window.scrollTo(0, targetY);
+              }
+            }, 90);
+          }
+        });
+
+        document.addEventListener('focusout', (e) => {
+          if (!isEditable(e.target)) return;
+          const prevScrollY = savedScrollY;
+          const hadUserScrolled = userScrolledDuringFocus;
+          const wasInModal = focusedInModal;
+
+          blurRestoreTimer = setTimeout(() => {
+            if (isEditable(document.activeElement)) return;
+            document.documentElement.classList.remove('keyboard-open');
+
+            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            if (wasInModal) {
+              if (window.scrollX !== 0 || Math.abs(window.scrollY - prevScrollY) > 2) {
+                window.scrollTo(0, Math.min(prevScrollY, maxScroll));
+              }
+              return;
+            }
+
+            if (!hadUserScrolled && Math.abs(window.scrollY - prevScrollY) > 2) {
+              window.scrollTo(0, Math.min(prevScrollY, maxScroll));
+            } else if (window.scrollX !== 0 || window.scrollY > maxScroll) {
+              window.scrollTo(0, Math.min(window.scrollY, maxScroll));
+            }
+          }, 120);
+        });
+      }
+
+      /* ------------------------------------------------------------------------
          13. INITIALIZATION ON WINDOW LOAD
          ------------------------------------------------------------------------ */
       window.addEventListener('DOMContentLoaded', async () => {
+        initMobileKeyboardStability();
         applyPreferences();
         syncSearchModeUI();
         renderContentMediums();

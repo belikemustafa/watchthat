@@ -249,14 +249,17 @@
       max-width: 100%;
       white-space: normal;
       text-align: center;
-      transition: all 0.16s ease;
+      transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms ease;
       cursor: pointer;
       user-select: none;
     }
-    .filter-pill:hover {
-      background-color: var(--bg-pill-hover);
-      color: var(--text-primary);
-      border-color: var(--accent-border);
+    .filter-pill:active { transform: scale(0.97); }
+    @media (hover: hover) and (pointer: fine) {
+      .filter-pill:hover {
+        background-color: var(--bg-pill-hover);
+        color: var(--text-primary);
+        border-color: var(--accent-border);
+      }
     }
     .filter-pill.active {
       background-color: var(--accent);
@@ -284,9 +287,10 @@
       letter-spacing: 0.04em;
       border-radius: 9px;
       color: var(--text-muted);
-      transition: all 0.16s ease;
+      transition: background-color 160ms ease, color 160ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms ease;
       cursor: pointer;
     }
+    .logic-toggle button:active { transform: scale(0.97); }
     .logic-toggle button.active {
       background-color: var(--accent);
       color: var(--accent-contrast);
@@ -323,13 +327,16 @@
       color: var(--accent-contrast);
       border-radius: var(--radius-input);
       font-weight: 700;
-      transition: all 0.18s ease;
+      transition: background-color 160ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 180ms ease;
       cursor: pointer;
     }
-    .btn-accent:hover {
-      background-color: var(--accent-hover);
-      transform: translateY(-1px);
-      box-shadow: 0 6px 20px var(--accent-soft);
+    .btn-accent:active { transform: scale(0.97); }
+    @media (hover: hover) and (pointer: fine) {
+      .btn-accent:hover {
+        background-color: var(--accent-hover);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px var(--accent-soft);
+      }
     }
 
     /* Rich Interactive Poster Card */
@@ -339,18 +346,37 @@
       border-radius: var(--radius-card);
       box-shadow: var(--shadow-card);
       overflow: hidden;
-      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+      transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1), border-color 220ms ease, box-shadow 220ms ease;
     }
-    .cinema-card:hover {
-      transform: translateY(-5px);
-      border-color: var(--accent);
-      box-shadow: 0 18px 38px -10px rgba(0, 0, 0, 0.72), 0 0 0 1px var(--accent-border), 0 0 26px var(--accent-soft);
+    :where(a, button, input, select, [tabindex]):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    html {
+      scroll-padding-top: 5rem;
+      scroll-padding-bottom: 3rem;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 120ms !important;
+      }
+      .cinema-card:hover, .btn-accent:hover, .btn-accent:active, .filter-pill:active {
+        transform: none !important;
+      }
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .cinema-card:hover {
+        transform: translateY(-5px);
+        border-color: var(--accent);
+        box-shadow: 0 18px 38px -10px rgba(0, 0, 0, 0.72), 0 0 0 1px var(--accent-border), 0 0 26px var(--accent-soft);
+      }
+      .cinema-card:hover img {
+        transform: scale(1.05);
+      }
     }
     .cinema-card img {
       transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .cinema-card:hover img {
-      transform: scale(1.05);
     }
 
     /* Hover Synopsis & Quick Actions Drawer on Poster Cards */
@@ -1632,7 +1658,7 @@ body {
       /* ------------------------------------------------------------------------
          1. CONFIGURATION, HIDDEN BUILT-IN KEY & CURATED CATALOGS
          ------------------------------------------------------------------------ */
-      const BUILTIN_TMDB_KEY = '1114624ba1ff059194414aa9b0dcf9dd';
+      const TMDB_PROXY_BASE = '/api/tmdb';
       const TMDB_BASE = 'https://api.themoviedb.org/3';
       const IMG_POSTER = 'https://image.tmdb.org/t/p/w500';
       const IMG_BACKDROP = 'https://image.tmdb.org/t/p/w780';
@@ -2003,15 +2029,32 @@ body {
 
       function getActiveApiKey() {
         try {
-          const override = localStorage.getItem(STORAGE_KEYS.CUSTOM_KEY);
-          if (override && override.trim().length > 8) {
-            return override.trim();
+          const override = (localStorage.getItem(STORAGE_KEYS.CUSTOM_KEY) || '').trim();
+          if (/^1114624b/i.test(override) && override.length === 32) {
+            localStorage.removeItem(STORAGE_KEYS.CUSTOM_KEY);
+            return '';
+          }
+          if (override.length > 8) {
+            return override;
           }
         } catch (err) {
           // Ignore
         }
-        return BUILTIN_TMDB_KEY;
+        return '';
       }
+
+      document.addEventListener(
+        'error',
+        (e) => {
+          const img = e.target;
+          if (!img || img.tagName !== 'IMG') return;
+          const fb = img.getAttribute('data-fallback-src');
+          if (!fb) return;
+          img.removeAttribute('data-fallback-src');
+          img.src = fb;
+        },
+        true
+      );
 
       function hasCustomKeyOverride() {
         try {
@@ -2151,8 +2194,14 @@ body {
          5. TMDB & GOOGLE AI (GEMINI + SEARCH GROUNDING) API CLIENTS
          ------------------------------------------------------------------------ */
       async function tmdbFetch(path, params = {}) {
-        const url = new URL(`${TMDB_BASE}${path}`);
-        url.searchParams.set('api_key', getActiveApiKey());
+        const customKey = getActiveApiKey();
+        const normalizedPath = String(path || '').startsWith('/') ? path : `/${path}`;
+        const url = customKey
+          ? new URL(`${TMDB_BASE}${normalizedPath}`)
+          : new URL(`${TMDB_PROXY_BASE}${normalizedPath}`, window.location.origin);
+        if (customKey) {
+          url.searchParams.set('api_key', customKey);
+        }
         Object.entries(params).forEach(([k, v]) => {
           if (v !== undefined && v !== null && v !== '') {
             url.searchParams.set(k, String(v));
@@ -2182,7 +2231,8 @@ body {
 
       async function callGeminiWithSearch(userQuery, systemPrompt) {
         const apiKey = getActiveGeminiKey();
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        if (!apiKey) throw new Error('Gemini API key not configured');
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
 
         const payload = {
           contents: [{ parts: [{ text: userQuery }] }],
@@ -3558,7 +3608,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
               return `
                 <article class="cinema-card group flex flex-col cursor-pointer" data-card-index="${idx}" data-open-detail="${item.endpoint}:${item.id}">
                   <div class="relative aspect-video w-full overflow-hidden bg-black/40">
-                    <img src="${imgSrc}" alt="${escapeHTML(item.title)}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackBackdrop}';" class="w-full h-full object-cover" />
+                    <img src="${escapeHTML(imgSrc)}" alt="${escapeHTML(item.title)}" loading="lazy" data-fallback-src="${escapeHTML(fallbackBackdrop)}" class="w-full h-full object-cover" />
                     <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent"></div>
 
                     <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
@@ -3620,7 +3670,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
             return `
               <article class="cinema-card group flex flex-col cursor-pointer" data-card-index="${idx}" data-open-detail="${item.endpoint}:${item.id}">
                 <div class="relative aspect-[2/3] w-full overflow-hidden bg-black/40">
-                  <img src="${posterSrc}" alt="${escapeHTML(item.title)}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackPoster}';" class="w-full h-full object-cover" />
+                  <img src="${escapeHTML(posterSrc)}" alt="${escapeHTML(item.title)}" loading="lazy" data-fallback-src="${escapeHTML(fallbackPoster)}" class="w-full h-full object-cover" />
                   <div class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/90 via-black/40 to-transparent"></div>
 
                   <span class="absolute top-2 left-2 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded backdrop-blur-md shadow" style="background-color: var(--accent); color: var(--accent-contrast);">
@@ -3763,12 +3813,15 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
             ? `${IMG_POSTER}${data.poster_path}`
             : `https://placehold.co/300x450/0F172A/D4AF37?text=${encodeURIComponent(title.slice(0, 4))}`;
 
-          const videos = (data.videos && data.videos.results) || [];
+          const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{6,20}$/;
+          const videos = ((data.videos && data.videos.results) || []).filter(
+            (v) => v && v.site === 'YouTube' && typeof v.key === 'string' && YOUTUBE_KEY_RE.test(v.key)
+          );
           const trailer =
-            videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer' && v.official) ||
-            videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer') ||
-            videos.find((v) => v.site === 'YouTube' && v.type === 'Teaser') ||
-            videos.find((v) => v.site === 'YouTube');
+            videos.find((v) => v.type === 'Trailer' && v.official) ||
+            videos.find((v) => v.type === 'Trailer') ||
+            videos.find((v) => v.type === 'Teaser') ||
+            videos[0];
 
           const castList = ((data.credits && data.credits.cast) || []).slice(0, 8);
 
@@ -3904,7 +3957,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                       ? `<div class="aspect-video w-full overflow-hidden border bg-black" style="border-color: var(--border-strong); border-radius: var(--radius-input);">
                           <iframe
                             class="w-full h-full"
-                            src="https://www.youtube.com/embed/${encodeURIComponent(trailer.key)}?rel=0&modestbranding=1&playsinline=1"
+                            src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailer.key)}?rel=0&modestbranding=1&playsinline=1"
                             title="${escapeHTML(title)} Official Trailer"
                             frameborder="0"
                             referrerpolicy="strict-origin-when-cross-origin"

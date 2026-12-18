@@ -1960,16 +1960,99 @@ body {
         immersiveGlow: true
       };
 
-      let prefs = loadJSON(STORAGE_KEYS.PREFS, defaultPrefs);
-      let watchlist = loadJSON(STORAGE_KEYS.WATCHLIST, []);
-      let cacheStore = loadJSON(STORAGE_KEYS.CACHE, {
-        keywords: {},
-        persons: {},
-        companies: {},
-        aiQueries: {},
-        movieGenres: null,
-        tvGenres: null
-      });
+      const RESERVED_DICT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+      const TMDB_PATH_RE = /^\/[A-Za-z0-9_.-]+\.(?:jpg|jpeg|png|webp|svg)$/i;
+
+      function sanitizeHttpUrl(raw) {
+        try {
+          const u = new URL(String(raw || ''));
+          return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function sanitizeTmdbPath(raw) {
+        const val = String(raw || '').trim();
+        return TMDB_PATH_RE.test(val) ? val : null;
+      }
+
+      function toNullProtoDict(raw) {
+        const out = Object.create(null);
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+        for (const key of Object.keys(raw)) {
+          if (RESERVED_DICT_KEYS.has(key)) continue;
+          out[key] = raw[key];
+        }
+        return out;
+      }
+
+      function createEmptyCacheStore() {
+        return {
+          keywords: Object.create(null),
+          persons: Object.create(null),
+          companies: Object.create(null),
+          aiQueries: Object.create(null),
+          movieGenres: null,
+          tvGenres: null
+        };
+      }
+
+      function loadCacheStore() {
+        const raw = loadJSON(STORAGE_KEYS.CACHE, null);
+        const store = createEmptyCacheStore();
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return store;
+        store.keywords = toNullProtoDict(raw.keywords);
+        store.persons = toNullProtoDict(raw.persons);
+        store.companies = toNullProtoDict(raw.companies);
+        store.aiQueries = toNullProtoDict(raw.aiQueries);
+        store.movieGenres = Array.isArray(raw.movieGenres) ? raw.movieGenres : null;
+        store.tvGenres = Array.isArray(raw.tvGenres) ? raw.tvGenres : null;
+        return store;
+      }
+
+      function sanitizeImportedPrefs(rawPrefs) {
+        if (!rawPrefs || typeof rawPrefs !== 'object' || Array.isArray(rawPrefs)) return { ...defaultPrefs };
+        return {
+          theme: THEMES.some((t) => t.id === rawPrefs.theme) ? rawPrefs.theme : defaultPrefs.theme,
+          accent: ACCENTS.some((a) => a.id === rawPrefs.accent) ? rawPrefs.accent : defaultPrefs.accent,
+          layout: PAGE_LAYOUTS.some((l) => l.id === rawPrefs.layout) ? rawPrefs.layout : defaultPrefs.layout,
+          font: FONT_PAIRINGS.some((f) => f.id === rawPrefs.font) ? rawPrefs.font : defaultPrefs.font,
+          immersiveGlow:
+            typeof rawPrefs.immersiveGlow === 'boolean' ? rawPrefs.immersiveGlow : defaultPrefs.immersiveGlow
+        };
+      }
+
+      function sanitizeWatchlistArray(rawList) {
+        if (!Array.isArray(rawList)) return [];
+        const clean = [];
+        for (const raw of rawList.slice(0, 2000)) {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+          const id = Number(raw.id);
+          const endpoint = raw.endpoint === 'movie' || raw.endpoint === 'tv' ? raw.endpoint : '';
+          const title = String(raw.title ?? '').trim().slice(0, 200);
+          if (!Number.isInteger(id) || id <= 0 || !endpoint || !title) continue;
+          const year = String(raw.year ?? 'TBA').trim().slice(0, 16) || 'TBA';
+          const formatLabel =
+            String(raw.formatLabel ?? (endpoint === 'tv' ? 'TV Series' : 'Movie')).trim().slice(0, 64) ||
+            (endpoint === 'tv' ? 'TV Series' : 'Movie');
+          const rating = String(raw.rating ?? 'N/A').trim().slice(0, 16) || 'N/A';
+          clean.push({
+            id,
+            endpoint,
+            formatLabel,
+            title,
+            year,
+            rating,
+            posterPath: sanitizeTmdbPath(raw.posterPath)
+          });
+        }
+        return clean;
+      }
+
+      let prefs = sanitizeImportedPrefs(loadJSON(STORAGE_KEYS.PREFS, defaultPrefs));
+      let watchlist = sanitizeWatchlistArray(loadJSON(STORAGE_KEYS.WATCHLIST, []));
+      let cacheStore = loadCacheStore();
 
       const state = {
         searchMode: 'ai', // 'ai' (Google AI + Search Grounding) or 'title' (TMDB multi-search)
@@ -2048,7 +2131,7 @@ body {
         (e) => {
           const img = e.target;
           if (!img || img.tagName !== 'IMG') return;
-          const fb = img.getAttribute('data-fallback-src');
+          const fb = sanitizeHttpUrl(img.getAttribute('data-fallback-src'));
           if (!fb) return;
           img.removeAttribute('data-fallback-src');
           img.src = fb;
@@ -2216,10 +2299,17 @@ body {
 
       function extractAndParseJson(rawText) {
         if (!rawText) throw new Error('Empty AI response');
-        let cleaned = rawText.trim();
-        const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
-        if (fenceMatch) {
-          cleaned = fenceMatch[1].trim();
+        let cleaned = String(rawText).trim();
+        const fenceStart = cleaned.indexOf('```');
+        if (fenceStart !== -1) {
+          let innerStart = fenceStart + 3;
+          if (cleaned.slice(innerStart, innerStart + 4).toLowerCase() === 'json') {
+            innerStart += 4;
+          }
+          const fenceEnd = cleaned.indexOf('```', innerStart);
+          if (fenceEnd !== -1) {
+            cleaned = cleaned.slice(innerStart, fenceEnd).trim();
+          }
         }
         const firstBrace = cleaned.indexOf('{');
         const lastBrace = cleaned.lastIndexOf('}');
@@ -2610,14 +2700,23 @@ body {
         textEl.textContent = summary;
         banner.classList.remove('hidden');
 
-        if (sources && sources.length > 0) {
+        const safeSources = Array.isArray(sources)
+          ? sources
+              .map((s) => ({
+                title: s && s.title ? String(s.title) : '',
+                uri: sanitizeHttpUrl(s && s.uri)
+              }))
+              .filter((s) => Boolean(s.uri))
+          : [];
+
+        if (safeSources.length > 0) {
           sourcesRow.classList.remove('hidden');
           sourcesRow.classList.add('flex');
-          linksEl.innerHTML = sources
+          linksEl.innerHTML = safeSources
             .map(
               (s) => `
               <a href="${escapeHTML(s.uri)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-0.5 rounded-full border font-medium transition hover:opacity-85" style="background-color: var(--bg-input); border-color: var(--border-strong); color: var(--accent);">
-                ${escapeHTML(s.title)} ↗
+                ${escapeHTML(s.title || s.uri)} ↗
               </a>
             `
             )
@@ -2625,20 +2724,23 @@ body {
         } else {
           sourcesRow.classList.add('hidden');
           sourcesRow.classList.remove('flex');
+          linksEl.innerHTML = '';
         }
       }
 
       async function resolvePersonByName(name) {
         const norm = name.toLowerCase().trim();
-        if (cacheStore.persons[norm]) {
+        if (!RESERVED_DICT_KEYS.has(norm) && Object.hasOwn(cacheStore.persons, norm)) {
           return cacheStore.persons[norm];
         }
         const data = await tmdbFetch('/search/person', { query: name });
         const match = (data.results || [])[0];
         if (match) {
           const person = { id: match.id, name: match.name, profile_path: match.profile_path || null };
-          cacheStore.persons[norm] = person;
-          saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+          if (!RESERVED_DICT_KEYS.has(norm)) {
+            cacheStore.persons[norm] = person;
+            saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+          }
           return person;
         }
         return null;
@@ -2646,15 +2748,17 @@ body {
 
       async function resolveCompanyByName(name) {
         const norm = name.toLowerCase().trim();
-        if (cacheStore.companies[norm]) {
+        if (!RESERVED_DICT_KEYS.has(norm) && Object.hasOwn(cacheStore.companies, norm)) {
           return cacheStore.companies[norm];
         }
         const data = await tmdbFetch('/search/company', { query: name });
         const match = (data.results || [])[0];
         if (match) {
           const studio = { id: match.id, name: match.name, companyId: match.id, networkId: null };
-          cacheStore.companies[norm] = studio;
-          saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+          if (!RESERVED_DICT_KEYS.has(norm)) {
+            cacheStore.companies[norm] = studio;
+            saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+          }
           return studio;
         }
         return null;
@@ -2979,7 +3083,10 @@ body {
         const cacheKey = `awards_v2:${state.selectedAwards.sort().join(',')}:${state.awardLogic}:${extraContext}:p${state.page}`;
 
         try {
-          let aiData = cacheStore.aiQueries?.[cacheKey];
+          let aiData =
+            cacheStore.aiQueries && !RESERVED_DICT_KEYS.has(cacheKey) && Object.hasOwn(cacheStore.aiQueries, cacheKey)
+              ? cacheStore.aiQueries[cacheKey]
+              : null;
           if (!aiData) {
             const systemPrompt = `You are a meticulous film and television awards historian. Use Google Search to verify official award winners accurately—never guess or include movies that did not win. If a Cast member, Director, or Studio is specified, EVERY returned title MUST actually feature that Cast member, Director, or Studio AND have won the specified award. Return ONLY valid JSON matching this exact schema:
 {
@@ -3001,9 +3108,11 @@ Return up to 14 verified winners (or all matching winners if fewer exist for thi
 
             const { parsed, sources } = await callGeminiWithSearch(userPrompt, systemPrompt);
             aiData = { parsed, sources };
-            if (!cacheStore.aiQueries) cacheStore.aiQueries = {};
-            cacheStore.aiQueries[cacheKey] = aiData;
-            saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+            if (!cacheStore.aiQueries) cacheStore.aiQueries = Object.create(null);
+            if (!RESERVED_DICT_KEYS.has(cacheKey)) {
+              cacheStore.aiQueries[cacheKey] = aiData;
+              saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+            }
           }
 
           const resolved = await resolveAiTitlesToTmdb(aiData.parsed.titles || [], true);
@@ -3076,7 +3185,10 @@ Return up to 14 verified winners (or all matching winners if fewer exist for thi
         const cacheKey = `search_v2:${queryText.toLowerCase()}:${extraContext}:p${state.page}`;
 
         try {
-          let aiData = cacheStore.aiQueries?.[cacheKey];
+          let aiData =
+            cacheStore.aiQueries && !RESERVED_DICT_KEYS.has(cacheKey) && Object.hasOwn(cacheStore.aiQueries, cacheKey)
+              ? cacheStore.aiQueries[cacheKey]
+              : null;
           if (!aiData) {
             const systemPrompt = `You are "Would Watch That", an expert cinema and television curator with live Google Search access. Answer the user's request accurately using Google Search to verify facts, release years, awards, cast, and plots. Every returned title MUST strictly satisfy any active filter constraints provided. Return ONLY valid JSON with no text outside the JSON object:
 {
@@ -3098,9 +3210,11 @@ Recommend up to 12 verified movies or TV shows that best answer the user's query
 
             const { parsed, sources } = await callGeminiWithSearch(userPrompt, systemPrompt);
             aiData = { parsed, sources };
-            if (!cacheStore.aiQueries) cacheStore.aiQueries = {};
-            cacheStore.aiQueries[cacheKey] = aiData;
-            saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+            if (!cacheStore.aiQueries) cacheStore.aiQueries = Object.create(null);
+            if (!RESERVED_DICT_KEYS.has(cacheKey)) {
+              cacheStore.aiQueries[cacheKey] = aiData;
+              saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+            }
           }
 
           const resolved = await resolveAiTitlesToTmdb(aiData.parsed.titles || [], true);
@@ -3141,7 +3255,10 @@ Recommend up to 12 verified movies or TV shows that best answer the user's query
         const cacheKey = `search:${queryText.toLowerCase()}:${extraContext}:p${state.page}`;
 
         try {
-          let aiData = cacheStore.aiQueries?.[cacheKey];
+          let aiData =
+            cacheStore.aiQueries && !RESERVED_DICT_KEYS.has(cacheKey) && Object.hasOwn(cacheStore.aiQueries, cacheKey)
+              ? cacheStore.aiQueries[cacheKey]
+              : null;
           if (!aiData) {
             const systemPrompt = `You are "Would Watch That", an expert cinema and television curator with live Google Search access. Answer the user's request accurately using Google Search to verify facts, release years, awards, plots, and similarities. Return ONLY valid JSON with no text outside the JSON object:
 {
@@ -3163,9 +3280,11 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
 
             const { parsed, sources } = await callGeminiWithSearch(userPrompt, systemPrompt);
             aiData = { parsed, sources };
-            if (!cacheStore.aiQueries) cacheStore.aiQueries = {};
-            cacheStore.aiQueries[cacheKey] = aiData;
-            saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+            if (!cacheStore.aiQueries) cacheStore.aiQueries = Object.create(null);
+            if (!RESERVED_DICT_KEYS.has(cacheKey)) {
+              cacheStore.aiQueries[cacheKey] = aiData;
+              saveJSON(STORAGE_KEYS.CACHE, cacheStore);
+            }
           }
 
           const resolved = await resolveAiTitlesToTmdb(aiData.parsed.titles || [], false);
@@ -3595,25 +3714,29 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
             const inWatchlist = watchlist.some(
               (w) => w.endpoint === item.endpoint && Number(w.id) === Number(item.id)
             );
-            const fallbackPoster = `https://placehold.co/500x750/0F172A/D4AF37?text=${encodeURIComponent(item.title.slice(0, 14))}`;
-            const fallbackBackdrop = `https://placehold.co/780x439/0F172A/D4AF37?text=${encodeURIComponent(item.title.slice(0, 18))}`;
+            const fallbackPoster = `https://placehold.co/500x750/0F172A/D4AF37?text=${encodeURIComponent(String(item.title || '').slice(0, 14))}`;
+            const fallbackBackdrop = `https://placehold.co/780x439/0F172A/D4AF37?text=${encodeURIComponent(String(item.title || '').slice(0, 18))}`;
+            const safeBackdropPath = sanitizeTmdbPath(item.backdropPath);
+            const safePosterPath = sanitizeTmdbPath(item.posterPath);
+            const safeItemKey = `${escapeHTML(item.endpoint)}:${escapeHTML(item.id)}`;
+            const safeVoteCount = escapeHTML((Number(item.voteCount) || 0).toLocaleString());
 
             if (isEditorial) {
-              const imgSrc = item.backdropPath
-                ? `${IMG_BACKDROP}${item.backdropPath}`
-                : item.posterPath
-                ? `${IMG_POSTER}${item.posterPath}`
+              const imgSrc = safeBackdropPath
+                ? `${IMG_BACKDROP}${safeBackdropPath}`
+                : safePosterPath
+                ? `${IMG_POSTER}${safePosterPath}`
                 : fallbackBackdrop;
 
               return `
-                <article class="cinema-card group flex flex-col cursor-pointer" data-card-index="${idx}" data-open-detail="${item.endpoint}:${item.id}">
+                <article class="cinema-card group flex flex-col cursor-pointer" data-card-index="${idx}" data-open-detail="${safeItemKey}">
                   <div class="relative aspect-video w-full overflow-hidden bg-black/40">
                     <img src="${escapeHTML(imgSrc)}" alt="${escapeHTML(item.title)}" loading="lazy" data-fallback-src="${escapeHTML(fallbackBackdrop)}" class="w-full h-full object-cover" />
                     <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent"></div>
 
                     <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                       <span class="px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded backdrop-blur-md" style="background-color: var(--accent); color: var(--accent-contrast);">
-                        ${item.matchScore}% Match
+                        ${escapeHTML(item.matchScore)}% Match
                       </span>
                       <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-black/75 text-white border border-white/15">
                         ${escapeHTML(item.formatLabel)}
@@ -3622,7 +3745,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
 
                     <button
                       type="button"
-                      data-toggle-watchlist="${item.endpoint}:${item.id}"
+                      data-toggle-watchlist="${safeItemKey}"
                       class="absolute top-2.5 right-2.5 w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold backdrop-blur-md border transition hover:scale-110"
                       style="background-color: ${inWatchlist ? 'var(--accent)' : 'rgba(15, 23, 42, 0.8)'}; color: ${inWatchlist ? 'var(--accent-contrast)' : '#FFFFFF'}; border-color: var(--accent-border);"
                       title="${inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}"
@@ -3636,12 +3759,12 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                           ${escapeHTML(item.title)}
                         </h3>
                         <p class="text-xs text-white/80">
-                          ${escapeHTML(item.year)} · ${escapeHTML(item.language)} · ★ ${item.rating} (${item.voteCount.toLocaleString()})
+                          ${escapeHTML(item.year)} · ${escapeHTML(item.language)} · ★ ${escapeHTML(item.rating)} (${safeVoteCount})
                         </p>
                       </div>
                       <button
                         type="button"
-                        data-open-trailer="${item.endpoint}:${item.id}"
+                        data-open-trailer="${safeItemKey}"
                         class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-950 hover:bg-white/90 transition shrink-0"
                       >
                         ▶ Trailer
@@ -3665,21 +3788,21 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
               `;
             }
 
-            const posterSrc = item.posterPath ? `${IMG_POSTER}${item.posterPath}` : fallbackPoster;
+            const posterSrc = safePosterPath ? `${IMG_POSTER}${safePosterPath}` : fallbackPoster;
 
             return `
-              <article class="cinema-card group flex flex-col cursor-pointer" data-card-index="${idx}" data-open-detail="${item.endpoint}:${item.id}">
+              <article class="cinema-card group flex flex-col cursor-pointer" data-card-index="${idx}" data-open-detail="${safeItemKey}">
                 <div class="relative aspect-[2/3] w-full overflow-hidden bg-black/40">
                   <img src="${escapeHTML(posterSrc)}" alt="${escapeHTML(item.title)}" loading="lazy" data-fallback-src="${escapeHTML(fallbackPoster)}" class="w-full h-full object-cover" />
                   <div class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/90 via-black/40 to-transparent"></div>
 
                   <span class="absolute top-2 left-2 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded backdrop-blur-md shadow" style="background-color: var(--accent); color: var(--accent-contrast);">
-                    ${item.matchScore}% Match
+                    ${escapeHTML(item.matchScore)}% Match
                   </span>
 
                   <button
                     type="button"
-                    data-toggle-watchlist="${item.endpoint}:${item.id}"
+                    data-toggle-watchlist="${safeItemKey}"
                     class="absolute top-2 right-2 w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold backdrop-blur-md border transition hover:scale-110 shadow"
                     style="background-color: ${inWatchlist ? 'var(--accent)' : 'rgba(15, 23, 42, 0.82)'}; color: ${inWatchlist ? 'var(--accent-contrast)' : '#FFFFFF'}; border-color: var(--accent-border);"
                     title="${inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}"
@@ -3701,14 +3824,14 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                     <div class="flex items-center gap-1.5">
                       <button
                         type="button"
-                        data-open-trailer="${item.endpoint}:${item.id}"
+                        data-open-trailer="${safeItemKey}"
                         class="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-white text-slate-950 hover:bg-white/90 transition text-center"
                       >
                         ▶ Trailer
                       </button>
                       <button
                         type="button"
-                        data-toggle-watchlist="${item.endpoint}:${item.id}"
+                        data-toggle-watchlist="${safeItemKey}"
                         class="py-1.5 px-2.5 rounded-lg text-[11px] font-bold border text-white"
                         style="background-color: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.28);"
                       >
@@ -3719,7 +3842,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
 
                   <div class="card-bottom-meta group-hover:opacity-0 transition-opacity duration-200 absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-1 text-[11px] font-bold text-white">
                     <span class="px-1.5 py-0.5 rounded bg-black/75 border border-white/15">
-                      ★ ${item.rating}
+                      ★ ${escapeHTML(item.rating)}
                     </span>
                     <span class="px-1.5 py-0.5 rounded bg-black/75 border border-white/15">
                       ${escapeHTML(item.formatLabel)}
@@ -3742,7 +3865,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                   </div>
                   <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px]" style="color: var(--text-muted);">
                     <span>${escapeHTML(item.year)} · ${escapeHTML(item.language)}</span>
-                    <span>${item.voteCount.toLocaleString()} votes</span>
+                    <span>${safeVoteCount} votes</span>
                   </div>
                 </div>
               </article>
@@ -3804,13 +3927,15 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
               : `${data.number_of_seasons || 1} Season(s)`;
 
           const rating = typeof data.vote_average === 'number' ? data.vote_average.toFixed(1) : 'N/A';
-          const backdropUrl = data.backdrop_path
-            ? `${IMG_BACKDROP}${data.backdrop_path}`
-            : data.poster_path
-            ? `${IMG_POSTER}${data.poster_path}`
+          const safeBackdropPath = sanitizeTmdbPath(data.backdrop_path);
+          const safePosterPath = sanitizeTmdbPath(data.poster_path);
+          const backdropUrl = safeBackdropPath
+            ? `${IMG_BACKDROP}${safeBackdropPath}`
+            : safePosterPath
+            ? `${IMG_POSTER}${safePosterPath}`
             : `https://placehold.co/1280x720/0F172A/D4AF37?text=${encodeURIComponent(title)}`;
-          const posterUrl = data.poster_path
-            ? `${IMG_POSTER}${data.poster_path}`
+          const posterUrl = safePosterPath
+            ? `${IMG_POSTER}${safePosterPath}`
             : `https://placehold.co/300x450/0F172A/D4AF37?text=${encodeURIComponent(title.slice(0, 4))}`;
 
           const YOUTUBE_KEY_RE = /^[A-Za-z0-9_-]{6,20}$/;
@@ -3848,14 +3973,15 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
 
           const renderProviderBadges = (list) =>
             list
-              .map(
-                (p) => `
+              .map((p) => {
+                const safeLogoPath = sanitizeTmdbPath(p.logo_path);
+                return `
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border" style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-primary);">
-                  ${p.logo_path ? `<img src="${IMG_LOGO}${p.logo_path}" alt="" class="w-4 h-4 rounded object-cover" />` : ''}
+                  ${safeLogoPath ? `<img src="${escapeHTML(`${IMG_LOGO}${safeLogoPath}`)}" alt="" class="w-4 h-4 rounded object-cover" />` : ''}
                   <span>${escapeHTML(p.provider_name)}</span>
                 </span>
-              `
-              )
+              `;
+              })
               .join('');
 
           content.innerHTML = `
@@ -3865,15 +3991,15 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
               </button>
 
               <div class="relative min-h-[260px] sm:min-h-[310px] w-full overflow-hidden bg-black flex items-end">
-                <img src="${backdropUrl}" alt="${escapeHTML(title)}" class="absolute inset-0 w-full h-full object-cover opacity-65" />
+                <img src="${escapeHTML(backdropUrl)}" alt="${escapeHTML(title)}" class="absolute inset-0 w-full h-full object-cover opacity-65" />
                 <div class="absolute inset-0 bg-gradient-to-t from-[var(--bg-card)] via-black/55 to-black/20"></div>
 
                 <div class="relative z-10 pt-14 p-4 sm:p-7 flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6 w-full">
-                  <img src="${posterUrl}" alt="${escapeHTML(title)}" class="hidden sm:block w-28 md:w-32 aspect-[2/3] rounded-xl object-cover border-2 shadow-2xl shrink-0" style="border-color: var(--accent);" />
+                  <img src="${escapeHTML(posterUrl)}" alt="${escapeHTML(title)}" class="hidden sm:block w-28 md:w-32 aspect-[2/3] rounded-xl object-cover border-2 shadow-2xl shrink-0" style="border-color: var(--accent);" />
                   <div class="flex-1 min-w-0">
                     <div class="flex flex-wrap items-center gap-2 mb-2">
                       <span class="px-2.5 py-0.5 text-xs font-extrabold rounded" style="background-color: var(--accent); color: var(--accent-contrast);">
-                        ★ ${rating} (${(data.vote_count || 0).toLocaleString()} votes)
+                        ★ ${escapeHTML(rating)} (${escapeHTML((Number(data.vote_count) || 0).toLocaleString())} votes)
                       </span>
                       <span class="px-2.5 py-0.5 text-xs font-semibold rounded bg-black/65 text-white border border-white/15">
                         ${escapeHTML(year)} · ${escapeHTML(runtime)}
@@ -3906,7 +4032,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                           ${directors
                             .map(
                               (d) => `
-                              <button type="button" data-filter-director-id="${d.id}" data-filter-director-name="${escapeHTML(d.name)}" class="filter-pill px-3 py-1 text-xs font-semibold">
+                              <button type="button" data-filter-director-id="${escapeHTML(d.id)}" data-filter-director-name="${escapeHTML(d.name)}" class="filter-pill px-3 py-1 text-xs font-semibold">
                                 🎬 ${escapeHTML(d.name)}
                               </button>
                             `
@@ -3973,11 +4099,11 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
 
                 <div class="p-4 rounded-xl border space-y-3" style="background-color: var(--bg-input); border-color: var(--border-subtle);">
                   <h3 class="text-xs font-bold uppercase tracking-widest" style="color: var(--accent);">
-                    Where to Watch (${regionKey})
+                    Where to Watch (${escapeHTML(regionKey)})
                   </h3>
                   ${
                     streamList.length === 0 && rentList.length === 0 && buyList.length === 0
-                      ? `<p class="text-xs" style="color: var(--text-muted);">No direct streaming, rent, or buy listings reported for region <strong>${regionKey}</strong>.</p>`
+                      ? `<p class="text-xs" style="color: var(--text-muted);">No direct streaming, rent, or buy listings reported for region <strong>${escapeHTML(regionKey)}</strong>.</p>`
                       : `<div class="space-y-2.5">
                           ${
                             streamList.length > 0
@@ -4016,19 +4142,20 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                           ${castList
                             .map((actor) => {
-                              const headshot = actor.profile_path
-                                ? `${IMG_HEADSHOT}${actor.profile_path}`
-                                : `https://placehold.co/120x120/1E293B/D4AF37?text=${encodeURIComponent(actor.name.slice(0, 2))}`;
+                              const safeProfilePath = sanitizeTmdbPath(actor.profile_path);
+                              const headshot = safeProfilePath
+                                ? `${IMG_HEADSHOT}${safeProfilePath}`
+                                : `https://placehold.co/120x120/1E293B/D4AF37?text=${encodeURIComponent(String(actor.name || '').slice(0, 2))}`;
                               return `
                                 <button
                                   type="button"
-                                  data-filter-cast-id="${actor.id}"
+                                  data-filter-cast-id="${escapeHTML(actor.id)}"
                                   data-filter-cast-name="${escapeHTML(actor.name)}"
-                                  data-filter-cast-photo="${actor.profile_path || ''}"
+                                  data-filter-cast-photo="${escapeHTML(safeProfilePath || '')}"
                                   class="flex items-center gap-2.5 p-2 rounded-xl border text-left transition hover:border-[var(--accent)]"
                                   style="background-color: var(--bg-input); border-color: var(--border-subtle);"
                                 >
-                                  <img src="${headshot}" alt="${escapeHTML(actor.name)}" class="w-10 h-10 rounded-full object-cover shrink-0" />
+                                  <img src="${escapeHTML(headshot)}" alt="${escapeHTML(actor.name)}" class="w-10 h-10 rounded-full object-cover shrink-0" />
                                   <div class="min-w-0">
                                     <p class="text-xs font-bold truncate" style="color: var(--text-primary);">${escapeHTML(actor.name)}</p>
                                     <p class="text-[10px] truncate" style="color: var(--text-muted);">${escapeHTML(actor.character || '')}</p>
@@ -4052,21 +4179,22 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                           ${recommendations
                             .map((rec) => {
                               const recTitle = rec.title || rec.name || 'Untitled';
-                              const recPoster = rec.poster_path
-                                ? `${IMG_HEADSHOT}${rec.poster_path}`
+                              const safeRecPath = sanitizeTmdbPath(rec.poster_path);
+                              const recPoster = safeRecPath
+                                ? `${IMG_HEADSHOT}${safeRecPath}`
                                 : `https://placehold.co/185x278/0F172A/D4AF37?text=${encodeURIComponent(recTitle.slice(0, 4))}`;
                               const recRating = typeof rec.vote_average === 'number' ? rec.vote_average.toFixed(1) : 'N/A';
                               return `
                                 <button
                                   type="button"
-                                  data-open-rec="${endpoint}:${rec.id}"
+                                  data-open-rec="${escapeHTML(endpoint)}:${escapeHTML(rec.id)}"
                                   class="w-28 sm:w-32 shrink-0 text-left group space-y-1.5"
                                 >
                                   <div class="aspect-[2/3] w-full rounded-xl overflow-hidden border transition group-hover:border-[var(--accent)]" style="border-color: var(--border-subtle);">
-                                    <img src="${recPoster}" alt="${escapeHTML(recTitle)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                    <img src="${escapeHTML(recPoster)}" alt="${escapeHTML(recTitle)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                                   </div>
                                   <p class="text-xs font-semibold line-clamp-1 group-hover:underline" style="color: var(--text-primary);">${escapeHTML(recTitle)}</p>
-                                  <p class="text-[10px]" style="color: var(--text-muted);">★ ${recRating}</p>
+                                  <p class="text-[10px]" style="color: var(--text-muted);">★ ${escapeHTML(recRating)}</p>
                                 </button>
                               `;
                             })
@@ -4151,21 +4279,23 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
 
         container.innerHTML = filtered
           .map((item) => {
-            const thumb = item.posterPath
-              ? `${IMG_HEADSHOT}${item.posterPath}`
-              : `https://placehold.co/92x138/0F172A/D4AF37?text=${encodeURIComponent(item.title.slice(0, 3))}`;
+            const safePosterPath = sanitizeTmdbPath(item.posterPath);
+            const thumb = safePosterPath
+              ? `${IMG_HEADSHOT}${safePosterPath}`
+              : `https://placehold.co/92x138/0F172A/D4AF37?text=${encodeURIComponent(String(item.title || '').slice(0, 3))}`;
+            const safeItemKey = `${escapeHTML(item.endpoint)}:${escapeHTML(item.id)}`;
             return `
               <div class="p-2.5 rounded-xl border flex items-center gap-3" style="background-color: var(--bg-input); border-color: var(--border-subtle);">
-                <button type="button" data-open-detail="${item.endpoint}:${item.id}" class="flex items-center gap-3 flex-1 min-w-0 text-left">
-                  <img src="${thumb}" alt="${escapeHTML(item.title)}" class="w-11 h-16 rounded-lg object-cover shrink-0" />
+                <button type="button" data-open-detail="${safeItemKey}" class="flex items-center gap-3 flex-1 min-w-0 text-left">
+                  <img src="${escapeHTML(thumb)}" alt="${escapeHTML(item.title)}" class="w-11 h-16 rounded-lg object-cover shrink-0" />
                   <div class="min-w-0">
                     <p class="text-xs sm:text-sm font-bold truncate" style="color: var(--text-primary);">${escapeHTML(item.title)}</p>
-                    <p class="text-[11px] mt-0.5" style="color: var(--text-muted);">${escapeHTML(item.year)} · ${escapeHTML(item.formatLabel)} · ★ ${item.rating}</p>
+                    <p class="text-[11px] mt-0.5" style="color: var(--text-muted);">${escapeHTML(item.year)} · ${escapeHTML(item.formatLabel)} · ★ ${escapeHTML(item.rating)}</p>
                   </div>
                 </button>
                 <button
                   type="button"
-                  data-remove-watchlist="${item.endpoint}:${item.id}"
+                  data-remove-watchlist="${safeItemKey}"
                   class="w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold border shrink-0 hover:opacity-80"
                   style="background-color: var(--bg-pill); border-color: var(--border-strong); color: var(--text-secondary);"
                   title="Remove from Watchlist"
@@ -4236,7 +4366,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
             (c) => `
             <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold border" style="background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);">
               <span>★ ${escapeHTML(c.name)}</span>
-              <button type="button" data-remove-cast="${c.id}">✕</button>
+              <button type="button" data-remove-cast="${escapeHTML(c.id)}">✕</button>
             </span>
           `
           )
@@ -4247,7 +4377,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
             (d) => `
             <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold border" style="background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);">
               <span>🎬 ${escapeHTML(d.name)}</span>
-              <button type="button" data-remove-director="${d.id}">✕</button>
+              <button type="button" data-remove-director="${escapeHTML(d.id)}">✕</button>
             </span>
           `
           )
@@ -5144,13 +5274,16 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
           reader.onload = () => {
             try {
               const parsed = JSON.parse(String(reader.result));
-              if (parsed.prefs) {
-                prefs = { ...defaultPrefs, ...parsed.prefs };
+              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                throw new Error('Invalid backup object');
+              }
+              if (parsed.prefs && typeof parsed.prefs === 'object' && !Array.isArray(parsed.prefs)) {
+                prefs = sanitizeImportedPrefs(parsed.prefs);
                 applyPreferences();
                 renderSettingsModalOptions();
               }
               if (Array.isArray(parsed.watchlist)) {
-                watchlist = parsed.watchlist;
+                watchlist = sanitizeWatchlistArray(parsed.watchlist);
                 saveJSON(STORAGE_KEYS.WATCHLIST, watchlist);
                 updateWatchlistUI();
                 renderResults();
@@ -5164,7 +5297,7 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
         });
 
         document.getElementById('clearCacheBtn').addEventListener('click', () => {
-          cacheStore = { keywords: {}, persons: {}, companies: {}, aiQueries: {}, movieGenres: null, tvGenres: null };
+          cacheStore = createEmptyCacheStore();
           saveJSON(STORAGE_KEYS.CACHE, cacheStore);
           renderSettingsModalOptions();
           loadGenresForCurrentMedium();
@@ -5296,19 +5429,20 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
             }
             dropdown.innerHTML = people
               .map((p) => {
-                const avatar = p.profile_path
-                  ? `${IMG_HEADSHOT}${p.profile_path}`
-                  : `https://placehold.co/80x80/1E293B/D4AF37?text=${encodeURIComponent(p.name.slice(0, 2))}`;
+                const safeProfilePath = sanitizeTmdbPath(p.profile_path);
+                const avatar = safeProfilePath
+                  ? `${IMG_HEADSHOT}${safeProfilePath}`
+                  : `https://placehold.co/80x80/1E293B/D4AF37?text=${encodeURIComponent(String(p.name || '').slice(0, 2))}`;
                 return `
                   <button
                     type="button"
-                    data-person-id="${p.id}"
+                    data-person-id="${escapeHTML(p.id)}"
                     data-person-name="${escapeHTML(p.name)}"
-                    data-person-photo="${p.profile_path || ''}"
+                    data-person-photo="${escapeHTML(safeProfilePath || '')}"
                     class="w-full min-h-[44px] px-3 py-2 flex items-center gap-2.5 text-left border-b last:border-b-0 hover:opacity-85"
                     style="border-color: var(--border-subtle);"
                   >
-                    <img src="${avatar}" alt="${escapeHTML(p.name)}" class="w-8 h-8 rounded-full object-cover shrink-0" />
+                    <img src="${escapeHTML(avatar)}" alt="${escapeHTML(p.name)}" class="w-8 h-8 rounded-full object-cover shrink-0" />
                     <div class="min-w-0">
                       <p class="text-xs font-bold truncate" style="color: var(--text-primary);">${escapeHTML(p.name)}</p>
                       <p class="text-[10px] truncate" style="color: var(--text-muted);">${escapeHTML(p.known_for_department || 'Talent')}</p>
@@ -5379,8 +5513,8 @@ Recommend 12 verified movies or TV shows that best answer the user's query. Set 
                 <button
                   type="button"
                   data-studio-name="${escapeHTML(st.name)}"
-                  data-studio-company="${st.companyId || ''}"
-                  data-studio-network="${st.networkId || ''}"
+                  data-studio-company="${escapeHTML(st.companyId || '')}"
+                  data-studio-network="${escapeHTML(st.networkId || '')}"
                   class="w-full min-h-[44px] px-3 py-2 flex items-center justify-between text-left border-b last:border-b-0 hover:opacity-85"
                   style="border-color: var(--border-subtle);"
                 >
